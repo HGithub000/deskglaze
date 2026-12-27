@@ -869,6 +869,34 @@ fn appsfolder_exe(t: &str) -> Option<String> {
     }
 }
 
+/// 解析应用目标对应的本地文件路径，用于右键「打开文件位置」；UWP 商店应用等无本地路径时返回 None
+pub fn reveal_path(t: &str) -> Option<String> {
+    if let Some(a) = t.strip_prefix("shell:AppsFolder\\") {
+        if a.contains('!') { return None; }
+        let p = unsafe {
+            SHCreateItemFromParsingName::<_, _, IShellItem2>(&HSTRING::from(t), None).ok().and_then(|it| {
+                let raw = it.GetString(&PKEY_Link_TargetParsingPath).ok()?;
+                let s = raw.to_string().ok();
+                CoTaskMemFree(Some(raw.0 as _));
+                s
+            })
+        };
+        if let Some(path) = p.map(|s| env_path(&s)).filter(|s| !s.is_empty() && std::path::Path::new(s).exists()) {
+            return Some(path);
+        }
+        let fallback = env_path(a);
+        if std::path::Path::new(&fallback).exists() {
+            return Some(fallback);
+        }
+        return None;
+    }
+    let path = env_path(t);
+    if !path.is_empty() && std::path::Path::new(&path).exists() {
+        return Some(path);
+    }
+    None
+}
+
 /// 从通知或开始菜单的应用标识反查桌面程序路径（UWP/商店应用含 `!`，不按路径匹配）。
 pub fn aumid_exe(aumid: &str) -> Option<String> {
     if aumid.is_empty() || aumid.contains('!') { return None; }
@@ -2105,5 +2133,15 @@ mod prog_tests {
         let (n, o) = r.unwrap();
         assert_eq!((n, o.len()), (32, px.len()));
         assert!(o.iter().zip(&px).all(|(a, b)| a.abs_diff(*b) <= 2));
+    }
+
+    #[test]
+    fn reveal_path_resolves_local_and_skips_uwp() {
+        assert_eq!(reveal_path("shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"), None);
+        assert_eq!(reveal_path("shell:AppsFolder\\nonexistent-app-id-12345"), None);
+        let exe = std::env::current_exe().unwrap();
+        let exe_s = exe.to_string_lossy().into_owned();
+        assert_eq!(reveal_path(&exe_s), Some(exe_s.clone()));
+        assert_eq!(reveal_path(&format!("shell:AppsFolder\\{exe_s}")), Some(exe_s));
     }
 }

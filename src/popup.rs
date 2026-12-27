@@ -1831,7 +1831,13 @@ impl App {
                 let mut m = vec![];
                 if !n.is_empty() { m.push(head(&shorten(&n, 36))); }
                 m.extend([
-                    mi(t!("menu.open"), Act::App(t.clone())), mi(t!("menu.admin"), Act::Launch(format!("runas:{t}"), String::new())), sep(),
+                    mi(t!("menu.open"), Act::App(t.clone())), mi(t!("menu.admin"), Act::Launch(format!("runas:{t}"), String::new())),
+                ]);
+                if let Some(loc) = tasks::reveal_path(&t) {
+                    m.push(mi(t!("menu.open_location"), Act::Launch("explorer.exe".into(), format!("/select,\"{loc}\""))));
+                }
+                m.extend([
+                    sep(),
                     if pinned { mi(t!("menu.unpin"), Act::Unpin(key)) } else { mi(t!("menu.pin"), Act::PinApp(n, t.clone())) },
                     mi(t!("menu.kind"), Act::KindMenu(t.clone())).hint("›"),
                 ]);
